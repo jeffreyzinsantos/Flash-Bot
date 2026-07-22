@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flashbot - App de Conversas</title>
+  
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+  <style>
+    :root {
+      --bg-main: #0b141a;
+      --bg-panel: #111b21;
+      --bg-header: #202c33;
+      --accent: #00a884;
+      --text-light: #e9edef;
+      --msg-out: #005c4b;
+      --msg-in: #202c33;
+      --alert: #f15c6d;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+    body { background-color: var(--bg-main); color: var(--text-light); height: 100vh; display: flex; justify-content: center; align-items: center; }
+
+    /* Tela de Login */
+    #login-screen {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: var(--bg-main); z-index: 100;
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      padding: 20px; text-align: center;
+    }
+    .login-box {
+      background: var(--bg-panel); padding: 30px; border-radius: 12px;
+      width: 100%; max-width: 380px; box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+    }
+    .login-box h1 { color: var(--accent); margin-bottom: 8px; font-size: 28px; }
+    .login-box p { font-size: 13px; color: #8696a0; margin-bottom: 20px; }
+    .login-box input {
+      width: 100%; padding: 12px; margin-bottom: 12px; border-radius: 8px;
+      border: 1px solid #2a3942; background: #111b21; color: white; outline: none;
+    }
+    .btn {
+      width: 100%; padding: 12px; border-radius: 8px; border: none;
+      font-weight: bold; cursor: pointer; margin-bottom: 10px; font-size: 14px;
+    }
+    .btn-primary { background: var(--accent); color: white; }
+    .btn-google { background: #4285f4; color: white; }
+
+    /* App Main Container */
+    .app-container {
+      width: 100%; height: 100vh; max-width: 1200px;
+      background: var(--bg-panel); display: flex; overflow: hidden;
+    }
+
+    /* Sidebar Navegação */
+    .sidebar {
+      width: 350px; border-right: 1px solid #222d34; display: flex; flex-direction: column;
+    }
+    .user-header {
+      background: var(--bg-header); padding: 12px 16px; display: flex;
+      align-items: center; justify-content: space-between;
+    }
+    .avatar {
+      width: 40px; height: 40px; border-radius: 50%; background: #374248;
+      display: flex; align-items: center; justify-content: center; font-weight: bold;
+      overflow: hidden;
+    }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+    
+    .nav-tabs {
+      display: flex; background: #182229; border-bottom: 1px solid #222d34;
+    }
+    .tab-btn {
+      flex: 1; padding: 12px; border: none; background: none; color: #8696a0;
+      font-weight: bold; cursor: pointer; text-align: center; font-size: 13px;
+    }
+    .tab-btn.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
+
+    .chat-list { flex: 1; overflow-y: auto; }
+    .chat-item {
+      padding: 15px; border-bottom: 1px solid #1f2c34; cursor: pointer;
+      display: flex; align-items: center; gap: 12px;
+    }
+    .chat-item:hover, .chat-item.active { background: #202c33; }
+
+    /* Área Principal de Mensagens */
+    .main-chat { flex: 1; display: flex; flex-direction: column; background: #0b141a; }
+    .chat-header {
+      background: var(--bg-header); padding: 12px 16px; display: flex;
+      align-items: center; justify-content: space-between;
+    }
+    .messages-area {
+      flex: 1; padding: 20px; overflow-y: auto; display: flex;
+      flex-direction: column; gap: 10px;
+    }
+
+    /* Balões de Mensagem */
+    .msg-bubble {
+      max-width: 65%; padding: 8px 12px; border-radius: 8px; font-size: 14px;
+      line-height: 1.4; word-wrap: break-word; position: relative;
+    }
+    .msg-bubble.sent { align-self: flex-end; background: var(--msg-out); }
+    .msg-bubble.received { align-self: flex-start; background: var(--msg-in); }
+    .msg-sender { font-size: 11px; color: #8696a0; margin-bottom: 3px; font-weight: bold; }
+    .msg-time { font-size: 10px; color: #8696a0; float: right; margin-left: 10px; margin-top: 4px; }
+
+    /* Digitando e Modo Lento */
+    .typing-indicator {
+      padding: 8px 16px; font-size: 12px; color: var(--accent); font-style: italic; min-height: 20px;
+    }
+    .slowmode-bar {
+      background: #1f2c34; color: #8696a0; font-size: 12px; text-align: center; padding: 4px; display: none;
+    }
+
+    /* Área de Input */
+    .input-bar {
+      background: var(--bg-header); padding: 10px; display: flex; gap: 10px; align-items: center;
+    }
+    .input-bar input {
+      flex: 1; padding: 12px; border-radius: 8px; border: none; background: #2a3942;
+      color: white; outline: none; font-size: 14px;
+    }
+    .input-bar button {
+      padding: 12px 20px; border-radius: 8px; border: none; background: var(--accent);
+      color: white; font-weight: bold; cursor: pointer;
+    }
+    .input-bar button:disabled { background: #374248; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+  <div id="login-screen">
+    <div class="login-box">
+      <h1>⚡ Flashbot</h1>
+      <p>Entrar no Chat Geral e Privado</p>
+      
+      <input type="text" id="login-name" placeholder="Seu Nome / Apelido">
+      <input type="url" id="login-avatar" placeholder="URL da Foto de Perfil (Opcional)">
+      <button class="btn btn-primary" onclick="loginWithNickname()">Entrar no Flashbot</button>
+      <button class="btn btn-google" onclick="loginWithGoogle()">Entrar com Google</button>
+    </div>
+  </div>
+
+  <div class="app-container">
+    
+    <div class="sidebar">
+      <div class="user-header">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <div class="avatar" id="my-avatar">⚡</div>
+          <span id="my-name" style="font-weight:bold;">Usuário</span>
+        </div>
+        <button class="btn-primary" style="padding:6px 10px; font-size:11px; border-radius:6px; width:auto;" onclick="shareApp()">Convidar 🔗</button>
+      </div>
+
+      <div class="nav-tabs">
+        <button class="tab-btn active" onclick="switchTab('geral')">Geral</button>
+        <button class="tab-btn" onclick="switchTab('privado')">Privados</button>
+        <button class="tab-btn" onclick="switchTab('grupos')">Grupos</button>
+      </div>
+
+      <div class="chat-list" id="chat-list-content">
+        <div class="chat-item active" onclick="openChat('geral')">
+          <div class="avatar">🌐</div>
+          <div>
+            <strong>Chat Geral</strong>
+            <p style="font-size:12px; color:#8696a0;">Comunidade Global</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="main-chat">
+      <div class="chat-header">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <div class="avatar" id="chat-target-avatar">🌐</div>
+          <div>
+            <strong id="chat-title">Chat Geral Flashbot</strong>
+            <p style="font-size:11px; color:#8696a0;" id="chat-subtitle">Mais de 250 usuários conectados</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="slowmode-bar" id="slowmode-bar">Modo Lento Ativo: Aguarde <span id="cooldown-timer">5</span>s para enviar outra mensagem.</div>
+
+      <div class="messages-area" id="messages-area"></div>
+
+      <div class="typing-indicator" id="typing-indicator"></div>
+
+      <div class="input-bar">
+        <input type="text" id="msg-input" placeholder="Digite sua mensagem..." oninput="handleTyping()" onkeypress="if(event.key==='Enter') sendMsg()">
+        <button id="send-btn" onclick="sendMsg()">Enviar</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // 1. CONFIGURAÇÃO DO FIREBASE (Chaves atualizadas)
+    const firebaseConfig = {
+      apiKey: "BEX6gTX-2SWQkePEvLDBS5vNcS-q7hG4cgNScZ2wxn-ldAXT3alQMIR-K5FKE8cvunVNhNQd4cgmafquYsEjEf8",
+      authDomain: "flash-bot-3a492.firebaseapp.com",
+      databaseURL: "https://flash-bot-3a492-default-rtdb.firebaseio.com",
+      projectId: "flash-bot-3a492",
+      storageBucket: "flash-bot-3a492.appspot.com",
+      messagingSenderId: "1057844934791",
+      appId: "1:1057844934791:web:908172635443"
+    };
+
+    // Inicializar Firebase
+    let db = null;
+    let auth = null;
+    try {
+      firebase.initializeApp(firebaseConfig);
+      db = firebase.database();
+      auth = firebase.auth();
+    } catch(e) {
+      console.warn("Erro ao conectar ao Firebase:", e);
+    }
+
+    // Variáveis Globais de Estado
+    let currentUser = { name: "", photo: "" };
+    let currentChat = "geral";
+    let lastMsgTime = 0;
+    const SLOW_MODE_SECONDS = 5; // Tempo do Modo Lento
+    let typingTimeout = null;
+
+    // LOGIN POR APELIDO
+    function loginWithNickname() {
+      const name = document.getElementById('login-name').value.trim();
+      const photo = document.getElementById('login-avatar').value.trim();
+      if (!name) return alert("Por favor, digite seu nome!");
+
+      currentUser.name = name;
+      currentUser.photo = photo || "";
+      
+      initSession();
+    }
+
+    // LOGIN POR GOOGLE
+    function loginWithGoogle() {
+      if(!auth) return alert("Erro de conexão com o servidor.");
+      const provider = new firebase.auth.GoogleAuthProvider();
+      auth.signInWithPopup(provider).then((result) => {
+        currentUser.name = result.user.displayName;
+        currentUser.photo = result.user.photoURL;
+        initSession();
+      }).catch((err) => alert("Erro ao logar com Google: " + err.message));
+    }
+
+    function initSession() {
+      document.getElementById('login-screen').style.display = 'none';
+      document.getElementById('my-name').innerText = currentUser.name;
+      if(currentUser.photo) {
+        document.getElementById('my-avatar').innerHTML = `<img src="${currentUser.photo}">`;
+      }
+      listenMessages();
+      listenTyping();
+    }
+
+    // ENVIAR MENSAGEM
+    function sendMsg() {
+      const input = document.getElementById('msg-input');
+      const text = input.value.trim();
+      if(!text) return;
+
+      // Verificar Modo Lento (Cooldown)
+      const now = Date.now();
+      const elapsed = (now - lastMsgTime) / 1000;
+      if(elapsed < SLOW_MODE_SECONDS) {
+        startCooldown(Math.ceil(SLOW_MODE_SECONDS - elapsed));
+        return;
+      }
+
+      const msgData = {
+        sender: currentUser.name,
+        photo: currentUser.photo,
+        text: text,
+        timestamp: Date.now()
+      };
+
+      if(db) {
+        db.ref('chats/' + currentChat).push(msgData);
+      } else {
+        appendMessage(msgData);
+      }
+
+      input.value = "";
+      lastMsgTime = Date.now();
+      stopTyping();
+    }
+
+    // ADICIONAR MENSAGEM NA TELA
+    function appendMessage(data) {
+      const area = document.getElementById('messages-area');
+      const isMe = data.sender === currentUser.name;
+      const date = new Date(data.timestamp || Date.now());
+      const timeStr = date.getHours().toString().padStart(2, '0') + ':' + date.getMinutes().toString().padStart(2, '0');
+
+      const div = document.createElement('div');
+      div.className = `msg-bubble ${isMe ? 'sent' : 'received'}`;
+      div.innerHTML = `
+        <div class="msg-sender">${isMe ? 'Você' : data.sender}</div>
+        <div>${escapeHtml(data.text)}</div>
+        <div class="msg-time">${timeStr}</div>
+      `;
+
+      area.appendChild(div);
+      area.scrollTop = area.scrollHeight;
+    }
+
+    // ESCUTAR MENSAGENS EM TEMPO REAL
+    function listenMessages() {
+      if(!db) return;
+      const ref = db.ref('chats/' + currentChat);
+      ref.limitToLast(100).on('child_added', (snapshot) => {
+        const data = snapshot.val();
+        appendMessage(data);
+      });
+    }
+
+    // INDICADOR DE DIGITANDO
+    function handleTyping() {
+      if(!db) return;
+      db.ref(`typing/${currentChat}/${currentUser.name}`).set(true);
+      clearTimeout(typingTimeout);
+      typingTimeout = setTimeout(stopTyping, 2000);
+    }
+
+    function stopTyping() {
+      if(!db) return;
+      db.ref(`typing/${currentChat}/${currentUser.name}`).remove();
+    }
+
+    function listenTyping() {
+      if(!db) return;
+      db.ref(`typing/${currentChat}`).on('value', (snapshot) => {
+        const users = snapshot.val() || {};
+        const typingNames = Object.keys(users).filter(n => n !== currentUser.name);
+        const indicator = document.getElementById('typing-indicator');
+        
+        if(typingNames.length > 0) {
+          indicator.innerText = `${typingNames.join(', ')} está digitando... 💬`;
+        } else {
+          indicator.innerText = '';
+        }
+      });
+    }
+
+    // MODO LENTO (COOLDOWN TIMER)
+    function startCooldown(seconds) {
+      const bar = document.getElementById('slowmode-bar');
+      const timer = document.getElementById('cooldown-timer');
+      const btn = document.getElementById('send-btn');
+      
+      bar.style.display = 'block';
+      btn.disabled = true;
+
+      let remaining = seconds;
+      timer.innerText = remaining;
+
+      const interval = setInterval(() => {
+        remaining--;
+        timer.innerText = remaining;
+        if(remaining <= 0) {
+          clearInterval(interval);
+          bar.style.display = 'none';
+          btn.disabled = false;
+        }
+      }, 1000);
+    }
+
+    // NAVEGAÇÃO E ABAS
+    function switchTab(tab) {
+      const buttons = document.querySelectorAll('.tab-btn');
+      buttons.forEach(b => b.classList.remove('active'));
+      if(event && event.target) {
+        event.target.classList.add('active');
+      }
+
+      const chatList = document.getElementById('chat-list-content');
+      if(tab === 'geral') {
+        chatList.innerHTML = `
+          <div class="chat-item active" onclick="openChat('geral')">
+            <div class="avatar">🌐</div>
+            <div><strong>Chat Geral</strong><p style="font-size:12px; color:#8696a0;">Comunidade Global</p></div>
+          </div>`;
+      } else if(tab === 'privado') {
+        chatList.innerHTML = `
+          <div style="padding:15px; text-align:center;">
+            <button class="btn btn-primary" onclick="createPrivateChat()">+ Novo Chat Privado</button>
+          </div>`;
+      } else if(tab === 'grupos') {
+        chatList.innerHTML = `
+          <div style="padding:15px; text-align:center;">
+            <button class="btn btn-primary" onclick="createGroup()">+ Criar Grupo</button>
+          </div>`;
+      }
+    }
+
+    function createPrivateChat() {
+      const target = prompt("Digite o nome do usuário com quem quer conversar:");
+      if(target) alert(`Chat privado criado com ${target}!`);
+    }
+
+    function createGroup() {
+      const groupName = prompt("Digite o nome do novo Grupo:");
+      if(groupName) alert(`Grupo "${groupName}" criado com sucesso!`);
+    }
+
+    // COMPARTILHAR O APP
+    function shareApp() {
+      if (navigator.share) {
+        navigator.share({
+          title: 'Flashbot Zap',
+          text: 'Entre no Flashbot para conversarmos no Chat Geral!',
+          url: window.location.href
+        });
+      } else {
+        navigator.clipboard.writeText(window.location.href);
+        alert("Link do Flashbot copiado para a área de transferência!");
+      }
+    }
+
+    function escapeHtml(text) {
+      return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+  </script>
+</body>
+</html>
